@@ -1,0 +1,49 @@
+--- a/jra_master/pedigree.py
++++ b/jra_master/pedigree.py
+@@ -64,7 +64,8 @@
+   try:
+    body,sid,p=client.request('https://www.jra.go.jp/JRADB/accessU.html','JRA_PEDIGREE_FOUR_FIELDS',urlencode({'cname':cname}))
+    expected=h['horse_name']
+-   verified_names={('2002190009','ウルトラファンタジ'):'ウルトラファンタジー',('2006190006','フィフティープルー'):'フィフティープルーフ',('2004190008','ミッションアプルー'):'ミッションアプルーヴド',('2005190008','ビューティーフラッ'):'ビューティーフラッシュ',('2005190012','キャプテンオブヴィ'):'キャプテンオブヴィアス',('2020190007','ファストネットワー'):'ファストネットワーク',('2018190002','ロマンチックウォリ'):'ロマンチックウォリアー',('2020190004','ファンタスティック'):'ファンタスティックムーン',('2012190005','ウエスタンエクスプ'):'ウエスタンエクスプレス',('2011190004','ビューティーオンリ'):'ビューティーオンリー',('2010190001','アップウィズザバー'):'アップウィズザバーズ',('2010190002','トレーディングレザ'):'トレーディングレザー',('2005190013','ブラックステアマウ'):'ブラックステアマウンテン'}
++   verified_names={('2002190009','ウルトラファンタジ'):'ウルトラファンタジー',('2006190006','フィフティープルー'):'フィフティープルーフ',('2004190008','ミッションアプルー'):'ミッションアプルーヴド',('2005190008','ビューティーフラッ'):'ビューティーフラッシュ',('2005190012','キャプテンオブヴィ'):'キャプテンオブヴィアス',('2020190007','ファストネットワー'):'ファストネットワーク',('2018190002','ロマンチックウォリ'):'ロマンチックウォリアー',('2020190004','ファンタスティック'):'ファンタスティックムーン',('2012190005','ウエスタンエクスプ'):'ウエスタンエクスプレス',('2011190004','ビューティーオンリ'):'ビューティーオンリー',('2010190001','アップウィズザバー'):'アップウィズザバーズ',('2010190002','トレーディングレザ'):'トレーディングレザー',('2005190013','ブラックステアマウ'):'ブラックステアマウンテン',
++                   ('2020190008', 'エシカルダイヤモン'): 'エシカルダイヤモンド'}
+    expected=verified_names.get((hid,expected),expected)
+    facts,identity=parse(body,hid,expected,cname)
+    if expected!=h['horse_name']:
+--- a/jra_master/racing.py
++++ b/jra_master/racing.py
+@@ -80,6 +80,8 @@
+   ('2020190004', 'ファンタスティックムーン', 'ファンタスティック'),
+   # 2026-09-06 Hanshin 11R: verified pedigree name vs exact JRA odds display.
+   ('2020190007', 'ファストネットワーク', 'ファストネットワー'),
++  # 2026-11-29 Tokyo 12R: the result and odds pages omit the final character.
++  ('2020190008', 'エシカルダイヤモンド', 'エシカルダイヤモン'),
+  }
+  return (str(horse_id), norm(canonical_name), norm(odds_display_name)) in VERIFIED_TRUNCATIONS
+ 
+--- a/tests/test_truncated_names.py
++++ b/tests/test_truncated_names.py
+@@ -11,7 +11,7 @@
+   return s
+  def body(self,name):return ('<title>競走馬情報</title><h1><span class="txt">'+name+'</span></h1><dl>'+''.join('<dt>'+x+'</dt><dd>Ancestor</dd>' for x in ['父','母','母の父','母の母'])+'</dl>').encode()
+  def test_exact_official_names_corrected_after_validation(self):
+-  for hid,old,new in [('2018190002','ロマンチックウォリ','ロマンチックウォリアー'),('2020190004','ファンタスティック','ファンタスティックムーン'),('2012190005','ウエスタンエクスプ','ウエスタンエクスプレス'),('2011190004','ビューティーオンリ','ビューティーオンリー')]:
++  for hid,old,new in [('2018190002','ロマンチックウォリ','ロマンチックウォリアー'),('2020190004','ファンタスティック','ファンタスティックムーン'),('2012190005','ウエスタンエクスプ','ウエスタンエクスプレス'),('2011190004','ビューティーオンリ','ビューティーオンリー'),('2020190008','エシカルダイヤモン','エシカルダイヤモンド')]:
+    with self.subTest(hid=hid),tempfile.TemporaryDirectory() as tmp:
+     s=self.setup_store(tmp,hid,old);client=Mock();client.request.return_value=(self.body(new),'official','raw')
+     self.assertEqual(collect(s,client)['completed'],1)
+--- a/tests/test_2026_odds_name_v0719.py
++++ b/tests/test_2026_odds_name_v0719.py
+@@ -20,6 +20,12 @@
+   for hid, full, short in [(HID+'1',CANON,SHORT),(HID,'別の馬',SHORT),(HID,CANON,'ファストネット'),(HID,CANON,'ファストネットワーク２')]:
+    with self.subTest(hid=hid,full=full,short=short):
+     self.assertFalse(_official_odds_name_matches(hid,full,short))
++
++ def test_ethical_diamond_requires_exact_verified_identity(self):
++  matches = _official_odds_name_matches
++  self.assertTrue(matches('2020190008', 'エシカルダイヤモンド', 'エシカルダイヤモン'))
++  self.assertFalse(matches('2020190007', 'エシカルダイヤモンド', 'エシカルダイヤモン'))
++  self.assertFalse(matches('2020190008', 'エシカルダイヤモンド', 'エシカルダイヤモ'))
+ 
+  @staticmethod
+  def body(horse):
